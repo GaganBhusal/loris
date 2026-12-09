@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>loris — Visual Lab Notebook</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="top-bar">
+      <div class="brand">
+        <svg class="loris-eyes" viewBox="0 0 48 24" width="34" height="18" aria-hidden="true">
+          <circle cx="13" cy="12" r="9.5" fill="#181c24" stroke="#f59e0b" stroke-width="1.8" />
+          <circle cx="35" cy="12" r="9.5" fill="#181c24" stroke="#f59e0b" stroke-width="1.8" />
+          <circle cx="13" cy="12" r="4.6" fill="#fbbf24" />
+          <circle cx="35" cy="12" r="4.6" fill="#fbbf24" />
+          <circle cx="14.5" cy="10.5" r="1.5" fill="#0b0e14" />
+          <circle cx="36.5" cy="10.5" r="1.5" fill="#0b0e14" />
+        </svg>
+        <div class="brand-text">
+          <span class="brand-name">loris</span>
+          <span id="project-name" class="project-pill">project</span>
+        </div>
+      </div>
+      <div class="header-actions">
+        <span id="ws-status" class="ws-dot offline" title="WebSocket status"></span>
+        <button id="btn-record-toggle" class="btn btn-secondary btn-sm" title="Record screen clip for active/latest phase">
+          Record
+        </button>
+        <button id="btn-bundle" class="btn btn-secondary btn-sm" title="Prepare Antigravity Bundle">
+          Bundle
+        </button>
+      </div>
+    </header>
+
+    <section class="launcher">
+      <form id="run-form" class="run-form">
+        <input
+          id="cmd-input"
+          type="text"
+          placeholder="python train.py --epochs 10"
+          autocomplete="off"
+          required
+        />
+        <div class="launcher-row">
+          <select id="conda-select" title="Conda environment">
+            <option value="">system / active</option>
+          </select>
+          <div class="mode-toggle" role="group" aria-label="Execution mode">
+            <button type="button" id="mode-queue" class="mode-btn active">Queue</button>
+            <button type="button" id="mode-parallel" class="mode-btn">Parallel</button>
+          </div>
+          <button type="submit" class="btn btn-primary">Run</button>
+        </div>
+      </form>
+      <div id="toast" class="toast hidden"></div>
+    </section>
+
+    <nav class="tabs">
+      <button class="tab-btn active" data-tab="timeline">Timeline</button>
+      <button class="tab-btn" data-tab="compare">Compare Phases</button>
+    </nav>
+
+    <main class="main-content">
+      <section id="tab-timeline" class="tab-panel active">
+        <div id="timeline-feed" class="timeline-feed"></div>
+      </section>
+
+      <section id="tab-compare" class="tab-panel">
+        <div class="compare-controls">
+          <div class="compare-select-group">
+            <label for="compare-a">Phase A</label>
+            <select id="compare-a"></select>
+          </div>
+          <div class="compare-select-group">
+            <label for="compare-b">Phase B</label>
+            <select id="compare-b"></select>
+          </div>
+        </div>
+        <div id="compare-output" class="compare-output"></div>
+      </section>
+    </main>
+  </div>
+  <script src="/static/app.js"></script>
+</body>
+</html>
