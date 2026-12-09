@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>loris — Visual Lab Notebook</title>
+  <title>Loris — Project Notebook and Task Logger</title>
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
 <body>
@@ -20,46 +20,48 @@
         </svg>
         <div class="brand-text">
           <span class="brand-name">loris</span>
-          <span id="project-name" class="project-pill">project</span>
+          <span id="project-name" class="project-name"></span>
         </div>
       </div>
       <div class="header-actions">
-        <span id="ws-status" class="ws-dot offline" title="WebSocket status"></span>
+        <span id="ws-status" class="ws-dot offline" role="img" aria-label="Live updates disconnected" title="Live updates disconnected"></span>
         <button id="btn-record-toggle" class="btn btn-secondary btn-sm" title="Record screen clip for active/latest phase">
           Record
         </button>
-        <button id="btn-bundle" class="btn btn-secondary btn-sm" title="Prepare Antigravity Bundle">
-          Bundle
+        <button id="btn-bundle" class="btn btn-secondary btn-sm" title="Export runs as Markdown">
+          Export
         </button>
       </div>
     </header>
 
     <section class="launcher">
       <form id="run-form" class="run-form">
-        <input
-          id="cmd-input"
-          type="text"
-          placeholder="python train.py --epochs 10"
-          autocomplete="off"
-          required
-        />
-        <div class="launcher-row">
-          <select id="conda-select" title="Conda environment">
-            <option value="">system / active</option>
-          </select>
-          <div class="mode-toggle" role="group" aria-label="Execution mode">
-            <button type="button" id="mode-queue" class="mode-btn active">Queue</button>
-            <button type="button" id="mode-parallel" class="mode-btn">Parallel</button>
-          </div>
+        <label for="cmd-input" class="command-label">Run a command</label>
+        <div class="command-row">
+          <input id="cmd-input" type="text" placeholder="python train.py --epochs 10"
+                 autocomplete="off" spellcheck="false" required />
           <button type="submit" class="btn btn-primary">Run</button>
         </div>
+        <details class="run-options">
+          <summary>Run options</summary>
+          <div class="launcher-row">
+            <label for="conda-select">Environment</label>
+            <select id="conda-select">
+              <option value="">Current environment</option>
+            </select>
+            <div class="mode-toggle" role="group" aria-label="Execution mode">
+              <button type="button" id="mode-queue" class="mode-btn active" aria-pressed="true">Queue</button>
+              <button type="button" id="mode-parallel" class="mode-btn" aria-pressed="false">Parallel</button>
+            </div>
+          </div>
+        </details>
       </form>
-      <div id="toast" class="toast hidden"></div>
+      <div id="toast" class="toast hidden" role="status"></div>
     </section>
 
-    <nav class="tabs">
-      <button class="tab-btn active" data-tab="timeline">Timeline</button>
-      <button class="tab-btn" data-tab="compare">Compare Phases</button>
+    <nav class="tabs" aria-label="Run views">
+      <button class="tab-btn active" data-tab="timeline" aria-pressed="true">Timeline</button>
+      <button class="tab-btn" data-tab="compare" aria-pressed="false">Compare</button>
     </nav>
 
     <main class="main-content">

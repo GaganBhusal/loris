@@ -3,6 +3,7 @@
     phases: [],
     mode: "queue",
     expanded: new Set(),
+    drawerPreferences: new Map(),
     rawLiveLogs: new Map(),
     liveLogs: new Map(),
     recording: false,
@@ -48,7 +49,8 @@
     return String(str)
       .replace(/&/g, "&amp;")
       .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;");
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
   }
 
   function formatDuration(p) {
@@ -70,8 +72,8 @@
     const ins = ds.insertions || 0;
     const dels = ds.deletions || 0;
     const total = mod + add + del;
-    if (!total) return "no file changes";
-    return `${total} files (+${ins}/-${dels})`;
+    if (!total) return "";
+    return `${total} ${total === 1 ? "file" : "files"} (+${ins}/-${dels})`;
   }
 
   function colorizeDiff(patch) {
@@ -137,6 +139,9 @@
   function renderTimeline() {
     const ordered = [...state.phases].reverse();
     els.timelineFeed.innerHTML = "";
+    if (!ordered.length) {
+      els.timelineFeed.innerHTML = '<p class="empty-state">Run a command to start your timeline.</p>';
+    }
     for (const p of ordered) {
       const card = document.createElement("div");
       card.className = "phase-card";
@@ -145,30 +150,30 @@
 
       const metricsEntries = Object.entries(p.metrics || {});
       const metricsHtml = metricsEntries
-        .map(([k, v]) => `<span class="pill">${escapeHtml(k)}=${escapeHtml(v)}</span>`)
+        .map(([key, value]) => `<span>${escapeHtml(key)} <strong>${escapeHtml(value)}</strong></span>`)
         .join("");
-
       const diffText = formatDiffSummary(p.diff_stats);
+      const metadata = [
+        p.classification === "BASELINE" ? null : p.classification.replaceAll("_", " ").toLowerCase(),
+        p.conda_env === "system" ? null : p.conda_env,
+        diffText,
+      ].filter(Boolean).join(" · ");
 
       card.innerHTML = `
-        <div class="phase-header">
-          <div class="phase-top">
-            <div class="phase-badges">
-              <span class="phase-num">#${p.phase_num}</span>
-              <span class="badge cls-${escapeHtml(p.classification)}">${escapeHtml(p.classification)}</span>
-              <span class="badge st-${escapeHtml(p.status)}">${escapeHtml(p.status)}</span>
-            </div>
-            <div class="phase-meta">
-              <span class="stopwatch" data-phase="${p.phase_num}">${formatDuration(p)}</span>
-            </div>
-          </div>
-          <div class="phase-cmd">${escapeHtml(p.command)}</div>
-          <div class="phase-submeta">
-            <span class="pill">${escapeHtml(p.conda_env || "system")}</span>
-            ${diffText ? `<span class="pill">${escapeHtml(diffText)}</span>` : ""}
-            ${metricsHtml}
-          </div>
-        </div>
+        <button type="button" class="phase-header" aria-expanded="${isOpen}"
+                aria-controls="phase-details-${p.phase_num}">
+          <span class="phase-heading">
+            <span class="phase-num">#${p.phase_num}</span>
+            <span class="phase-cmd">${escapeHtml(p.command)}</span>
+            <span class="phase-status st-${escapeHtml(p.status)}">${escapeHtml(p.status.toLowerCase())}</span>
+            <span class="disclosure" aria-hidden="true"></span>
+          </span>
+          <span class="phase-submeta">
+            <span class="stopwatch" data-phase="${p.phase_num}">${formatDuration(p)}</span>
+            ${metadata ? `<span>${escapeHtml(metadata)}</span>` : ""}
+            ${!isOpen && metricsEntries.length ? `<span>${metricsEntries.slice(0, 3).map(([key, value]) => `${escapeHtml(key)} ${escapeHtml(value)}`).join(" · ")}</span>` : ""}
+          </span>
+        </button>
       `;
 
       const header = card.querySelector(".phase-header");
@@ -176,29 +181,35 @@
         if (state.expanded.has(p.phase_num)) state.expanded.delete(p.phase_num);
         else state.expanded.add(p.phase_num);
         renderTimeline();
+        els.timelineFeed.querySelector(`[data-phase="${p.phase_num}"] .phase-header`).focus();
       });
 
       if (isOpen) {
         const drawer = document.createElement("div");
         drawer.className = "phase-drawer";
+        drawer.id = `phase-details-${p.phase_num}`;
+        const preferences = state.drawerPreferences.get(p.phase_num) || { filter: "", diffOpen: false };
+        state.drawerPreferences.set(p.phase_num, preferences);
         drawer.innerHTML = `
-          <div class="drawer-actions">
-            <input type="text" class="log-search" placeholder="Filter logs..." />
-            ${
-              p.classification !== "BASELINE"
-                ? `<button type="button" class="btn btn-secondary btn-sm btn-rec-phase">${state.recording && state.recordingPhase === p.phase_num ? "Stop Rec" : "Record Clip"}</button>
-                   <button type="button" class="btn btn-secondary btn-sm btn-rerun">Re-Run</button>`
-                : ""
-            }
+          ${metricsHtml ? `<div class="run-metrics" aria-label="Metrics">${metricsHtml}</div>` : ""}
+          <div class="drawer-toolbar">
+            <strong>Terminal log</strong>
+            <input type="search" class="log-search" aria-label="Filter terminal log" placeholder="Filter log" />
           </div>
-          <div>
-            <strong>Terminal Log</strong>
-            <pre class="code-box log-pre">Loading...</pre>
-          </div>
-          <div>
-            <strong>Code Diff</strong>
-            <pre class="code-box diff-pre">Loading...</pre>
-          </div>
+          <pre class="code-box log-pre">Loading…</pre>
+          <details class="run-diff" ${preferences.diffOpen ? "open" : ""}>
+            <summary>Code diff</summary>
+            <pre class="code-box diff-pre">Loading…</pre>
+          </details>
+          ${p.classification !== "BASELINE" ? `
+            <div class="drawer-actions">
+              <button type="button" class="btn btn-sm btn-rec-phase"
+                ${state.recording && state.recordingPhase !== p.phase_num ? "disabled" : ""}>
+                ${state.recording && state.recordingPhase === p.phase_num ? "Stop recording" : "Record clip"}
+              </button>
+              <button type="button" class="btn btn-sm btn-rerun">Run again</button>
+            </div>
+          ` : ""}
           ${
             p.snapshot_path || p.clip_path
               ? `<div class="media-grid">
@@ -211,7 +222,11 @@
 
         const searchInput = drawer.querySelector(".log-search");
         const logPre = drawer.querySelector(".log-pre");
+        const diff = drawer.querySelector(".run-diff");
+        diff.addEventListener("toggle", () => { preferences.diffOpen = diff.open; });
+        searchInput.value = preferences.filter;
         searchInput.addEventListener("input", () => {
+          preferences.filter = searchInput.value;
           renderFilteredLog(logPre, state.liveLogs.get(p.phase_num) || "", searchInput.value);
         });
 
@@ -264,6 +279,7 @@
   }
 
   async function renderCompare() {
+    if (!document.getElementById("tab-compare").classList.contains("active")) return;
     const aNum = Number(els.compareA.value);
     const bNum = Number(els.compareB.value);
     const a = state.phases.find((p) => p.phase_num === aNum);
@@ -279,6 +295,7 @@
       if (res.ok) compareData = await res.json();
     } catch (_) {}
 
+    if (aNum !== Number(els.compareA.value) || bNum !== Number(els.compareB.value)) return;
     const allMetricKeys = Array.from(
       new Set([...Object.keys(a.metrics || {}), ...Object.keys(b.metrics || {})])
     );
@@ -303,7 +320,7 @@
           <div class="phase-submeta">
             <span class="pill">${escapeHtml(p.conda_env || "system")}</span>
             <span class="pill">${formatDuration(p)}</span>
-            <span class="pill">${escapeHtml(formatDiffSummary(p.diff_stats))}</span>
+            ${formatDiffSummary(p.diff_stats) ? `<span>${escapeHtml(formatDiffSummary(p.diff_stats))}</span>` : ""}
           </div>
           <div><strong>Metrics</strong>${metricsRows || "<div>—</div>"}</div>
           ${p.snapshot_path ? `<img style="width:100%;border-radius:6px" src="/media/${escapeHtml(p.snapshot_path.replace(/^media\//, ""))}" />` : ""}
@@ -325,6 +342,8 @@
     state.mode = mode;
     els.modeQueue.classList.toggle("active", mode === "queue");
     els.modeParallel.classList.toggle("active", mode === "parallel");
+    els.modeQueue.setAttribute("aria-pressed", mode === "queue");
+    els.modeParallel.setAttribute("aria-pressed", mode === "parallel");
   }
 
   function setRecordingUI(recording, phaseNum) {
@@ -403,9 +422,13 @@
     const ws = new WebSocket(`${proto}//${location.host}/ws`);
     ws.onopen = () => {
       els.wsStatus.className = "ws-dot online";
+      els.wsStatus.title = "Live updates connected";
+      els.wsStatus.setAttribute("aria-label", els.wsStatus.title);
     };
     ws.onclose = () => {
       els.wsStatus.className = "ws-dot offline";
+      els.wsStatus.title = "Live updates disconnected";
+      els.wsStatus.setAttribute("aria-label", els.wsStatus.title);
       setTimeout(connectWS, 2000);
     };
     ws.onmessage = (ev) => {
@@ -474,7 +497,7 @@
     });
     if (res.ok) {
       const data = await res.json();
-      showToast(`Bundle ready: ${data.bundle_path} (+ ${data.prompt_path})`);
+      showToast(`Markdown report saved to ${data.bundle_path}`);
     }
   });
 
@@ -488,10 +511,13 @@
 
   document.querySelectorAll(".tab-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
-      document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
+      document.querySelectorAll(".tab-btn").forEach((b) => {
+        b.classList.toggle("active", b === btn);
+        b.setAttribute("aria-pressed", b === btn);
+      });
       document.querySelectorAll(".tab-panel").forEach((p) => p.classList.remove("active"));
-      btn.classList.add("active");
       document.getElementById(`tab-${btn.dataset.tab}`).classList.add("active");
+      if (btn.dataset.tab === "compare") renderCompare();
     });
   });
 

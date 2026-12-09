@@ -1,165 +1,133 @@
-# `loris` (`lrs`) — Local-First Visual Lab Notebook & Task Companion
+# Loris — Project Notebook and Task Logger
 
-`loris` passively tracks iterative coding, ML experiments, and robotics/simulation workflows around any initialized directory—without requiring invasive SDK imports in your scripts.
+Loris (`lrs`) records what changed, what you ran, and what happened. Wrap a command with `lrs run` to save its code diff, terminal output, and metrics. Everything stays in your project's `.loris/` directory.
 
-- **Zero External APIs or CDNs:** Runs 100% locally with SQLite (WAL), FastAPI, WebSockets, and an offline dark-mode Companion UI.
-- **Causal Phases:** Captures what changed (unified code diffs), what ran (exact command, Conda env, Git state, GPU info, auto-classification), and what resulted (live PTY logs, extracted metrics/tracebacks, and on-demand video clips).
+## Install
 
----
-
-## Installation
-
-Loris is tested on Linux and requires Python 3.11 or newer. Conda is optional. Install `ffmpeg` for X11 recording or `wf-recorder` on a compatible Wayland compositor if you want to capture clips.
+On Linux, install Python 3.11+ and Git. From the Loris checkout, run:
 
 ```bash
 pip install -e .
 ```
 
-Both `loris` and `lrs` are registered as CLI entry points. Install Git to apply `.gitignore` rules when capturing snapshots, including in projects without a Git repository.
+## Try it in a clean folder
 
-### Using Across Multiple Conda Environments
-
-If you install `loris` in your `base` Conda environment and want `lrs` available in other environments (e.g. `rl_robot`), symlink the binaries into `~/.local/bin/`:
+Create a tiny script, then initialize Loris. Initialization saves a baseline so the next run can show what changed.
 
 ```bash
-ln -sf "$(which lrs)" ~/.local/bin/lrs
-ln -sf "$(which loris)" ~/.local/bin/loris
+mkdir loris-demo
+cd loris-demo
+printf 'print("loss: 0.72")\n' > demo.py
+lrs init
+lrs run python demo.py
 ```
 
-`lrs run` inherits your currently active Conda environment (`CONDA_DEFAULT_ENV` / `PATH`), or you can target any environment explicitly with `--loris-env`.
+Change the script and run it again:
 
----
+```bash
+printf 'print("loss: 0.41")\n' > demo.py
+lrs run python demo.py
+lrs status
+lrs diff 2
+```
 
-## CLI Commands
+`lrs status` shows two runs with different loss values. `lrs diff 2` shows the change to `demo.py` before the second run.
 
-### `lrs init [PATH]`
-Initialize `.loris/` inside `PATH` (defaults to current working directory), append `.loris/` to `.gitignore`, write `.loris/config.toml`, and capture **Phase 0 (`BASELINE`)**.
+## Command reference
+
+Run these commands from an initialized project unless noted otherwise. Loris calls each recorded run a **phase**. Phase `0` is the baseline, and the first command you run is phase `1`.
+
+### `lrs init [path]`
+
+Set up tracking once per project. Loris creates `.loris/`, adds it to `.gitignore`, and saves a baseline snapshot. Pass a path to initialize another folder.
 
 ```bash
 lrs init
-lrs init /path/to/project
+lrs init ~/projects/vision-demo
 ```
 
-### `lrs run [--loris-env ENV] <COMMAND...>`
-Run any command inside a live PTY, streaming output to your terminal (and to `lrs ui` if running) while recording pre-run diffs, runtime context, metrics, and tracebacks.
+### `lrs run <command>`
 
-- `--loris-env TEXT`: Override the Conda environment for this run. An unknown environment stops the run with an error.
-- Automatically classifies runs as `TRAINING`, `QUICK_CHECK`, `BUILD_SETUP`, or `SCRIPT` (and upgrades long/checkpoint/epoch runs to `TRAINING`).
-- Sends Ubuntu desktop notifications via `notify-send` on failures or successful runs longer than `notify_min_seconds` (default `15s`).
+Put `lrs run` before a command you already use. Loris records the workspace changes before launch, streams the terminal output, and saves metrics such as `loss: 0.41` when they appear in the output. Use `--loris-env` to select an existing Conda environment.
 
 ```bash
-lrs run python train.py --epochs 50
-lrs run --loris-env rl_robot python -m scripts.train_ball_manipulation -e g1_ball_catch_v8
+lrs run python demo.py
+lrs run --loris-env ml python train.py --epochs 10
 ```
 
-### `lrs record [PHASE_NUM]`
-Record screen video on demand (`ffmpeg` `x11grab` on X11, `wf-recorder` on Wayland) and attach `.loris/media/phase_XXX_clip.mp4` to a phase.
+### `lrs status`
 
-- `PHASE_NUM` *(optional)*: Target phase number. Defaults to the currently `RUNNING` phase, or the latest non-baseline phase.
-- Press `Enter` or `Ctrl+C` to stop recording and save the clip.
-
-```bash
-lrs record        # attaches to active/latest phase
-lrs record 3      # attaches to Phase #3
-```
-
-### `lrs ui [--lan] [--port PORT]`
-Launch the local FastAPI + WebSocket **Companion Web UI** (default `http://127.0.0.1:8420`).
-
-- `--lan`: Bind `0.0.0.0` so you can monitor and control runs from another device on your Wi-Fi.
-- `-p`, `--port INTEGER`: Override port (default `8420`).
-
-```bash
-lrs ui
-lrs ui --lan --port 8420
-```
-
-To open the Companion UI on your phone, connect it to the same Wi-Fi as the computer running Loris. In your phone's browser, enter `http://<computer-LAN-IP>:8420` using that computer's Wi-Fi IP address. If you set a different port, use it in the URL.
-
-### `lrs status [--limit N]`
-Display the causal phase timeline table in the terminal (phase `#`, class, status, duration, Conda env, diff stats, extracted metrics, and command).
-
-- `-n`, `--limit INTEGER`: Number of recent phases to show (default `15`).
+List recent phases with their phase numbers, status, duration, and metrics. Use `--limit` to change how many appear.
 
 ```bash
 lrs status
-lrs status -n 30
+lrs status --limit 5
 ```
 
-### `lrs diff [PHASE_NUM]`
-Print the syntax-highlighted unified code diff captured before a phase.
+### `lrs diff [phase]`
 
-- `PHASE_NUM` *(optional)*: Phase to inspect (defaults to the latest phase).
+Show the code changes Loris captured before a run. Omit the number to show the latest phase. Use **Compare** in the UI to compare two chosen phases.
 
 ```bash
 lrs diff
-lrs diff 4
+lrs diff 2
 ```
 
-### `lrs bundle [--phases SPEC]`
-Compile selected phases into a compact Markdown context pack (`.loris/bundles/bundle_<timestamp>.md`) and generate `.loris/ANTIGRAVITY_REPORT_PROMPT.md` for zero-key report generation in Antigravity with Gemini Hydrogen / Gemini Pro.
+### `lrs bundle`
 
-- `-p`, `--phases TEXT`: Phase range or comma-separated list (e.g. `1..8`, `1-5`, `1,3,5`). Defaults to all non-baseline phases.
+Export run summaries, diffs, metrics, and log excerpts into a Markdown file in `.loris/bundles/`. Use `--phases` to select a range or a comma-separated list.
 
 ```bash
-lrs bundle
-lrs bundle --phases 1..8
+lrs bundle --phases 1..2
+lrs bundle --phases 1,3,5
+```
+
+### `lrs record [phase]`
+
+Record a screen clip and attach it to a phase. Without a phase number, Loris picks an active run or the latest recorded run. Press Enter to stop. Recording requires `ffmpeg` on X11 or `wf-recorder` on supported Wayland desktops.
+
+```bash
+lrs record
+lrs record 2
+```
+
+### `lrs ui`
+
+Start the Companion UI and leave the terminal running. By default, open [http://127.0.0.1:8420](http://127.0.0.1:8420). For phone access, use `--lan` and open `http://<computer-wifi-ip>:8420` on the same Wi-Fi. If you choose another port, use it in the URL.
+
+```bash
+lrs ui
+lrs ui --lan
+lrs ui --port 9000
 ```
 
 ### `lrs version`
-Print the installed `loris` version.
+
+Print the installed Loris version. You can run this from any folder.
 
 ```bash
 lrs version
 ```
 
----
+## Companion UI
 
-## Companion Web UI (`lrs ui`)
+- **Run** starts a command from the browser. Open **Run options** to choose a Conda environment or switch between **Queue** (one run at a time) and **Parallel**.
+- **Timeline** lists your runs. Expand one to filter its terminal log, open its **Code diff**, record a clip, or run the same command again.
+- **Compare** shows the metrics, command flags, and code differences for two selected phases.
+- **Export** writes a Markdown bundle to `.loris/bundles/` on the computer running Loris.
 
-The screenshots below use a demo training project.
+**Timeline**
 
-![Loris timeline showing run status, metrics, terminal output, and a code diff](docs/images/timeline.png)
+![Updated Loris Timeline with Run options open, terminal output visible, and Code diff collapsed](docs/images/companion-timeline.png)
 
-![Loris phase comparison showing metric changes, command flags, and code diffs](docs/images/compare.png)
+**Compare**
 
-- **Task Launcher:** Run commands directly from the browser, select any detected Conda environment, and toggle between **Queue Mode** (sequential) and **Parallel Mode** (concurrent).
-- **On-Demand Recording:** Click **Record** in the top bar (or **Record Clip** inside any phase card) while watching an eval/simulation window, and **Stop** to attach the MP4 clip to the phase.
-- **Collapsible Phase Cards:** Live ANSI-clean terminal logs with search filter, inline colorized diffs, inline HTML5 `<video>` playback, and **1-Click Re-Run**.
-- **Compare Phases Tab:** Side-by-side comparison of any two phases (`Phase A` vs `Phase B`), including command/flag diffs, code diffs between those two phase snapshots, and metric deltas.
-- **Bundle Button:** One-click generation of `.loris/bundles/bundle_<timestamp>.md` and `.loris/ANTIGRAVITY_REPORT_PROMPT.md`.
+![Loris comparison view showing two phases, metric changes, command flags, and code diffs](docs/images/compare.png)
 
----
+## Exclude files from snapshots
 
-## Project Directory Layout (`.loris/`)
-
-```text
-.loris/
-├── config.toml                   # Project settings (size limits, ignore lists, UI port, thresholds)
-├── loris.db                      # SQLite database (WAL mode)
-├── phases.json                   # Machine-readable phase timeline
-├── timeline.md                   # Human-readable Markdown timeline
-├── ANTIGRAVITY_REPORT_PROMPT.md  # Pre-filled Antigravity report prompt
-├── diffs/                        # Unified patches (phase_XXX.patch)
-├── logs/                         # Raw PTY terminal logs (phase_XXX.log)
-├── media/                        # Recorded MP4 clips (phase_XXX_clip.mp4)
-├── bundles/                      # Compiled report bundles (bundle_<timestamp>.md)
-└── snapshots/                    # Per-phase workspace snapshots (latest, phase_XXX)
-```
-
----
-
-## Configuration (`.loris/config.toml`)
+Loris follows `.gitignore` when taking snapshots. To exclude additional files just from Loris, edit the `ignore_files` line in `.loris/config.toml`.
 
 ```toml
-max_file_size_mb = 5
-ignore_dirs = [".git", "__pycache__", ".loris", "node_modules", ".venv", "venv", ".mypy_cache", ".pytest_cache", ".ruff_cache", "dist", "build"]
-ignore_files = []
-ignore_extensions = [".pyc", ".pyo", ".so", ".dylib", ".dll", ".exe", ".bin", ".pt", ".pth", ".onnx", ".ckpt", ".safetensors", ".h5", ".npy", ".npz", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".mp4", ".avi", ".mov", ".mkv", ".zip", ".tar", ".gz", ".bz2", ".xz", ".pdf", ".db", ".sqlite", ".sqlite3"]
-training_upgrade_seconds = 45
-notify_min_seconds = 15
-ui_host = "127.0.0.1"
-ui_port = 8420
+ignore_files = [".env", "config/local.toml"]
 ```
-
-Use `ignore_files` for Loris-only exclusions such as `[".env", "config/local.toml"]`. Patterns containing a slash match project-relative paths. Other patterns match filenames at any depth. Git ignore patterns also apply to snapshots, including matching files that Git already tracks.
