@@ -117,6 +117,12 @@ lrs version
 
 ## Companion Web UI (`lrs ui`)
 
+The screenshots below use a demo training project.
+
+![Loris timeline showing run status, metrics, terminal output, and a code diff](docs/images/timeline.png)
+
+![Loris phase comparison showing metric changes, command flags, and code diffs](docs/images/compare.png)
+
 - **Task Launcher:** Run commands directly from the browser, select any detected Conda environment, and toggle between **Queue Mode** (sequential) and **Parallel Mode** (concurrent).
 - **On-Demand Recording:** Click **Record** in the top bar (or **Record Clip** inside any phase card) while watching an eval/simulation window, and **Stop** to attach the MP4 clip to the phase.
 - **Collapsible Phase Cards:** Live ANSI-clean terminal logs with search filter, inline colorized diffs, inline HTML5 `<video>` playback, and **1-Click Re-Run**.
